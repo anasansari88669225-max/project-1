@@ -1,0 +1,227 @@
+// VELORA - Premium Streetwear E-Commerce Platform
+// Prisma schema (SQLite). All monetary values are stored as integer cents
+// (fixed-precision) to avoid floating point errors.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String    @default("CUSTOMER") // CUSTOMER | ADMIN
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  addresses    Address[]
+  orders       Order[]
+  reviews      Review[]
+  cart         Cart?
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String   @default("Home")
+  fullName   String
+  phone      String
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  postalCode String
+  country    String   @default("Pakistan")
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int       @default(0)
+  products    Product[]
+}
+
+model Product {
+  id                  String           @id @default(cuid())
+  name                String
+  slug                String           @unique
+  description         String
+  details             String?
+  brand               String           @default("VELORA")
+  categoryId          String
+  category            Category         @relation(fields: [categoryId], references: [id])
+  priceCents          Int
+  discountPct         Int              @default(0)
+  effectivePriceCents Int              @default(0)
+  gender              String           @default("UNISEX") // MEN | WOMEN | UNISEX
+  status              String           @default("ACTIVE") // ACTIVE | DRAFT | ARCHIVED
+  isFeatured          Boolean          @default(false)
+  isNewArrival        Boolean          @default(false)
+  isBestSeller        Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  variants            ProductVariant[]
+  images              ProductImage[]
+  reviews             Review[]
+
+  @@index([categoryId])
+  @@index([status, gender])
+  @@index([effectivePriceCents])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  sortOrder Int     @default(0)
+
+  @@index([productId])
+}
+
+// Color-level variant of a product (e.g. "Black" Apex Hoodie)
+model ProductVariant {
+  id        String          @id @default(cuid())
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  colorName String
+  colorHex  String
+  inventory InventoryItem[]
+
+  @@unique([productId, colorName])
+  @@index([productId])
+}
+
+// Size-level inventory unit. Each color + size combination has its own
+// SKU and stock quantity (variant-level inventory).
+model InventoryItem {
+  id         String         @id @default(cuid())
+  variantId  String
+  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  size       String
+  sku        String         @unique
+  priceCents Int? // optional price override, falls back to product price
+  stock      Int            @default(0)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([variantId, size])
+  @@index([sku])
+  @@index([variantId])
+}
+
+model Cart {
+  id           String     @id @default(cuid())
+  sessionToken String?    @unique // guest carts
+  userId       String?    @unique // logged-in carts
+  user         User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  items        CartItem[]
+}
+
+model CartItem {
+  id              String        @id @default(cuid())
+  cartId          String
+  cart            Cart          @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  quantity        Int           @default(1)
+  unitPriceCents  Int
+  createdAt       DateTime      @default(now())
+
+  @@unique([cartId, inventoryItemId])
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  orderNumber        String      @unique
+  userId             String?
+  user               User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email              String
+  status             String      @default("PENDING") // PENDING | CONFIRMED | PROCESSING | SHIPPED | DELIVERED | CANCELLED
+  paymentMethod      String      @default("COD") // Cash on Delivery (development checkout)
+  subtotalCents      Int
+  discountCents      Int          @default(0)
+  shippingCents      Int
+  totalCents         Int
+  shippingName       String
+  shippingPhone      String
+  shippingLine1      String
+  shippingLine2      String?
+  shippingCity       String
+  shippingState      String
+  shippingPostalCode String
+  shippingCountry    String
+  notes              String?
+  placedAt           DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  items              OrderItem[]
+
+  @@index([userId])
+  @@index([email])
+  @@index([status])
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+  productName     String
+  productSlug     String
+  imageUrl        String?
+  colorName       String
+  size            String
+  sku             String
+  unitPriceCents  Int
+  quantity        Int
+  lineTotalCents  Int
+
+  @@index([orderId])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  authorName String
+  rating     Int // 1-5
+  title      String?
+  comment    String
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model Subscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
