@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description:
     "Streetwear designed for those who move differently. Heavyweight hoodies, oversized tees, utility outerwear and cargos.",
   keywords: ["VELORA", "streetwear", "hoodies", "oversized tees", "cargo pants", "premium clothing"],
-  icons: { icon: "/logo.svg" },
+  icons: { icon: "/favicon.svg", apple: "/favicon.svg" },
 };
 
 export default function RootLayout({
